@@ -1,0 +1,8 @@
+{
+  "name": "Remix EquityGrid",
+  "description": "Quantitative monochrome stock market intelligence, multi-agent research debate, verified filing citations, and paper risk simulation platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
