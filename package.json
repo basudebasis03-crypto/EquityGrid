@@ -1,37 +1,46 @@
 {
-  "name": "react-example",
+  "name": "equitygrid",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "EquityGrid — Full-Stack Multi-Agent AI Financial Research Platform",
   "type": "module",
+  "workspaces": [
+    "ai",
+    "client",
+    "server"
+  ],
   "scripts": {
-    "dev": "tsx server.ts",
-    "build": "vite build",
-    "start": "node server.ts",
-    "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "dev": "concurrently -n API,WEB -c cyan,blue \"npm --workspace=@equitygrid/server run dev\" \"npm --workspace=@equitygrid/client run dev\"",
+    "dev:server": "npm --workspace=@equitygrid/server run dev",
+    "dev:client": "npm --workspace=@equitygrid/client run dev",
+    "build": "npm --workspace=@equitygrid/client run build",
+    "start": "npm --workspace=@equitygrid/server run start",
+    "test": "vitest run --config tests/vitest.config.js",
+    "test:watch": "vitest --config tests/vitest.config.js",
+    "test:e2e": "playwright test",
+    "lint": "eslint ai/src client/src server/src tests prisma/seed.js",
+    "prisma:generate": "prisma generate --schema=prisma/schema.prisma",
+    "prisma:migrate": "prisma migrate dev --schema=prisma/schema.prisma",
+    "prisma:deploy": "prisma migrate deploy --schema=prisma/schema.prisma",
+    "prisma:status": "prisma migrate status --schema=prisma/schema.prisma",
+    "prisma:seed": "node prisma/seed.js"
   },
   "dependencies": {
-    "@google/genai": "^3.8.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-react": "^6.1.1",
-    "dotenv": "^17.2.3",
-    "express": "^4.21.2",
-    "lucide-react": "^0.546.0",
-    "motion": "^12.23.24",
-    "react": "^19.0.1",
-    "react-dom": "^19.0.1",
-    "vite": "^8.3.0"
+    "@prisma/client": "^6.6.0",
+    "firebase": "^13.5.0"
   },
   "devDependencies": {
-    "@types/node": "^22.14.0",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
-    "tailwindcss": "^4.3.3",
-    "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "@eslint/js": "^9.24.0",
+    "@playwright/test": "^1.51.1",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.24.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.0.0",
+    "prisma": "^6.6.0",
+    "supertest": "^7.1.0",
+    "vitest": "^3.1.1"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
 }

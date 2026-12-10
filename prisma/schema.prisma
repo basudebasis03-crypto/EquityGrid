@@ -1,0 +1,772 @@
+// EquityGrid Production PostgreSQL Schema (Prisma ORM)
+// Supports relational integrity, user data isolation, source attribution,
+// multi-agent AI research auditability, watchlists, hypothetical portfolios, and RBAC.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// =====================================================================
+// 1. AUTHENTICATION, RBAC & USER MANAGEMENT
+// =====================================================================
+
+enum UserStatus {
+  ACTIVE
+  PENDING_VERIFICATION
+  SUSPENDED
+  DELETED
+}
+
+enum ExperienceLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum SubscriptionTier {
+  FREE
+  RESEARCHER_PRO
+  INSTITUTIONAL
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        String           @unique // e.g., "USER", "ADMIN"
+  description String?
+  createdAt   DateTime         @default(now())
+  users       User[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  code        String           @unique // e.g., "research:run", "admin:users"
+  description String?
+  createdAt   DateTime         @default(now())
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  id           String     @id @default(cuid())
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model User {
+  id                      String                   @id @default(cuid())
+  email                   String                   @unique
+  passwordHash            String?
+  roleId                  String
+  role                    Role                     @relation(fields: [roleId], references: [id])
+  status                  UserStatus               @default(ACTIVE)
+  emailVerified           Boolean                  @default(false)
+  emailVerifiedAt         DateTime?
+  googleId                String?                  @unique
+  lastLoginAt             DateTime?
+  deletedAt               DateTime?
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+
+  profile                 UserProfile?
+  preferences             UserPreference?
+  sessions                Session[]
+  passwordResetTokens     PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
+  watchlists              Watchlist[]
+  portfolioSnapshots      PortfolioSnapshot[]
+  researchSessions        ResearchSession[]
+  researchReports         ResearchReport[]
+  savedArticles           SavedArticle[]
+  uploadedFiles           UploadedFile[]
+  notifications           Notification[]
+  auditLogs               AuditLog[]
+  apiUsage                APIUsage[]
+
+  @@index([roleId])
+  @@index([status])
+}
+
+model UserProfile {
+  id               String           @id @default(cuid())
+  userId           String           @unique
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName         String
+  initials         String
+  bio              String?
+  experienceLevel  ExperienceLevel  @default(BEGINNER)
+  country          String?          @default("US")
+  subscriptionTier SubscriptionTier @default(FREE)
+  monthlyAiLimit   Int              @default(50)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+}
+
+model UserPreference {
+  id                 String          @id @default(cuid())
+  userId             String          @unique
+  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  theme              String          @default("dark")
+  currency           String          @default("USD")
+  defaultMarket      String          @default("GLOBAL")
+  guidanceLevel      ExperienceLevel @default(BEGINNER)
+  hideFlaggedRumours Boolean         @default(false)
+  emailNotifications Boolean         @default(true)
+  updatedAt          DateTime        @updatedAt
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model EmailVerificationToken {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique
+  otpCodeHash String?
+  expiresAt   DateTime
+  verifiedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// =====================================================================
+// 2. COMPANIES, STOCKS, MARKET DATA, FINANCIALS & FILINGS
+// =====================================================================
+
+enum FreshnessStatus {
+  REAL_TIME
+  DELAYED
+  END_OF_DAY
+  HISTORICAL
+  SEED_REFERENCE
+}
+
+enum StatementPeriodType {
+  ANNUAL
+  QUARTERLY
+  TTM
+}
+
+enum FilingFormType {
+  FORM_10K
+  FORM_10Q
+  FORM_8K
+  ANNUAL_REPORT
+  EXCHANGE_CIRCULAR
+  EARNINGS_CALL
+  REGULATORY_FILING
+}
+
+model Company {
+  id                   String               @id @default(cuid())
+  ticker               String               @unique
+  name                 String
+  exchange             String
+  country              String               @default("US")
+  sector               String
+  industry             String?
+  currency             String               @default("USD")
+  cik                  String?              @unique
+  figi                 String?
+  isin                 String?
+  websiteUrl           String?
+  irUrl                String?
+  summary              String
+  marketCapUsdBillions Float?
+  peRatio              Float?
+  roe                  String?
+  debtToEquity         String?
+  beta                 Float?
+  dataProvider         String               @default("SEED_REFERENCE")
+  sourceUrl            String?
+  isSeedData           Boolean              @default(false)
+  lastVerifiedAt       DateTime?
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+
+  stocks               Stock[]
+  financialStatements  FinancialStatement[]
+  filings              CompanyFiling[]
+  newsArticles         NewsArticle[]
+  researchReports      ResearchReport[]
+  riskAssessments      RiskAssessment[]
+
+  @@index([name])
+  @@index([exchange])
+  @@index([sector])
+}
+
+model Stock {
+  id             String          @id @default(cuid())
+  companyId      String
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  symbol         String
+  exchange       String
+  currency       String          @default("USD")
+  figi           String?
+  compositeFigi  String?
+  isActive       Boolean         @default(true)
+  primaryListing Boolean         @default(true)
+  dataProvider   String          @default("SEED_REFERENCE")
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  marketData     MarketData[]
+  watchlistItems WatchlistItem[]
+
+  @@unique([symbol, exchange])
+  @@index([companyId])
+  @@index([symbol])
+}
+
+model MarketData {
+  id              String          @id @default(cuid())
+  stockId         String
+  stock           Stock           @relation(fields: [stockId], references: [id], onDelete: Cascade)
+  timeframe       String          // "1D", "1W", "1M", "1Y", "QUOTE"
+  price           Float
+  open            Float?
+  high            Float?
+  low             Float?
+  close           Float?
+  change          Float?
+  changePct       Float?
+  volume          Float?
+  currency        String          @default("USD")
+  dataProvider    String
+  sourceUrl       String?
+  freshnessStatus FreshnessStatus @default(DELAYED)
+  seriesJson      Json?
+  forecastJson    Json?
+  marketTimestamp DateTime
+  fetchedAt       DateTime        @default(now())
+  expiresAt       DateTime?
+
+  @@index([stockId, timeframe, marketTimestamp])
+}
+
+model FinancialStatement {
+  id                 String              @id @default(cuid())
+  companyId          String
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  periodType         StatementPeriodType
+  fiscalYear         Int
+  fiscalPeriod       String              // e.g., "FY", "Q1", "Q2", "Q3", "Q4"
+  reportDate         DateTime
+  filingDate         DateTime?
+  currency           String              @default("USD")
+  revenue            Float?
+  grossProfit        Float?
+  operatingIncome    Float?
+  netIncome          Float?
+  operatingCashFlow  Float?
+  freeCashFlow       Float?
+  totalAssets        Float?
+  totalDebt          Float?
+  totalEquity        Float?
+  cashAndEquivalents Float?
+  eps                Float?
+  grossMarginPct     Float?
+  operatingMarginPct Float?
+  netMarginPct       Float?
+  roePct             Float?
+  debtToEquity       Float?
+  rawMetricsJson     Json?
+  dataProvider       String
+  sourceUrl          String?
+  accessionNumber    String?
+  attribution        String?
+  createdAt          DateTime            @default(now())
+
+  @@unique([companyId, periodType, fiscalYear, fiscalPeriod])
+  @@index([companyId, reportDate])
+}
+
+model CompanyFiling {
+  id                String         @id @default(cuid())
+  companyId         String
+  company           Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  externalId        String?        @unique
+  formType          FilingFormType
+  title             String
+  accessionNumber   String?
+  filingDate        DateTime
+  reportDate        DateTime?
+  documentUrl       String?
+  passage           String
+  highlightedPhrase String?
+  dataProvider      String
+  attribution       String?
+  isSeedData        Boolean        @default(false)
+  createdAt         DateTime       @default(now())
+
+  newsArticles      NewsArticle[]
+  citations         Citation[]
+
+  @@index([companyId, filingDate])
+  @@index([formType])
+}
+
+model MacroIndicator {
+  id              String   @id @default(cuid())
+  seriesId        String
+  title           String
+  region          String   @default("US")
+  category        String
+  value           Float
+  previousValue   Float?
+  unit            String
+  frequency       String
+  observationDate DateTime
+  dataProvider    String   @default("FRED")
+  sourceUrl       String?
+  attribution     String?
+  fetchedAt       DateTime @default(now())
+
+  @@unique([seriesId, observationDate])
+  @@index([category])
+}
+
+// =====================================================================
+// 3. NEWS INTELLIGENCE & VERIFICATION
+// =====================================================================
+
+enum NewsReliabilityTier {
+  OFFICIAL_FILING
+  EXCHANGE_RELEASE
+  OPEN_AGGREGATOR
+  COMMUNITY_UNVERIFIED
+}
+
+enum NewsVerificationStatus {
+  VERIFIED_FILING
+  EXCHANGE_DATA
+  CORROBORATED_NEWS
+  UNVERIFIED
+  FLAGGED_RUMOUR
+}
+
+model NewsSource {
+  id              String              @id @default(cuid())
+  name            String
+  slug            String              @unique
+  domain          String?
+  feedUrl         String?
+  market          String              @default("GLOBAL")
+  reliabilityTier NewsReliabilityTier @default(OPEN_AGGREGATOR)
+  commercialTerms String?
+  attributionText String?
+  isActive        Boolean             @default(true)
+  createdAt       DateTime            @default(now())
+
+  articles        NewsArticle[]
+}
+
+model NewsArticle {
+  id                 String                 @id @default(cuid())
+  externalId         String?                @unique
+  newsSourceId       String
+  newsSource         NewsSource             @relation(fields: [newsSourceId], references: [id])
+  companyId          String?
+  company            Company?               @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  filingId           String?
+  filing             CompanyFiling?         @relation(fields: [filingId], references: [id], onDelete: SetNull)
+  ticker             String
+  sector             String
+  market             String                 @default("GLOBAL")
+  category           String                 @default("MARKET")
+  headline           String
+  summary            String
+  aiSummary          String?
+  isAiSummary        Boolean                @default(false)
+  originalUrl        String
+  publishedAt        DateTime
+  fetchedAt          DateTime               @default(now())
+  verificationStatus NewsVerificationStatus @default(UNVERIFIED)
+  manipulationReason String?
+  contentHash        String                 @unique
+  duplicateOfId      String?
+  isSeedData         Boolean                @default(false)
+  createdAt          DateTime               @default(now())
+
+  savedBy            SavedArticle[]
+
+  @@index([ticker, publishedAt])
+  @@index([verificationStatus])
+  @@index([market])
+}
+
+model SavedArticle {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  articleId String
+  article   NewsArticle @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  notes     String?
+  createdAt DateTime    @default(now())
+
+  @@unique([userId, articleId])
+  @@index([userId])
+}
+
+// =====================================================================
+// 4. WATCHLISTS & HYPOTHETICAL PORTFOLIO SNAPSHOTS
+// =====================================================================
+
+model Watchlist {
+  id          String          @id @default(cuid())
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  isDefault   Boolean         @default(false)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  items       WatchlistItem[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model WatchlistItem {
+  id          String    @id @default(cuid())
+  watchlistId String
+  watchlist   Watchlist @relation(fields: [watchlistId], references: [id], onDelete: Cascade)
+  stockId     String
+  stock       Stock     @relation(fields: [stockId], references: [id], onDelete: Cascade)
+  notes       String?
+  addedAt     DateTime  @default(now())
+
+  @@unique([watchlistId, stockId])
+  @@index([stockId])
+}
+
+model PortfolioSnapshot {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String   @default("Hypothetical Paper Portfolio")
+  cashUsd        Float    @default(14000)
+  totalValueUsd  Float
+  holdingsJson   Json
+  allocationJson Json?
+  maxDrawdownPct Float?
+  topSector      String?
+  topSectorPct   Float?
+  isHypothetical Boolean  @default(true)
+  snapshotDate   DateTime @default(now())
+  createdAt      DateTime @default(now())
+
+  @@index([userId, snapshotDate])
+}
+
+// =====================================================================
+// 5. MULTI-AGENT AI RESEARCH, CITATIONS & RISK ASSESSMENTS
+// =====================================================================
+
+enum AgentRunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  TIMEOUT
+  SKIPPED
+}
+
+enum RiskLevel {
+  LOW
+  MODERATE
+  ELEVATED
+  HIGH
+}
+
+model ResearchSession {
+  id              String            @id @default(cuid())
+  userId          String
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           String
+  category        String            @default("Stock Outlooks")
+  ticker          String
+  experienceLevel ExperienceLevel   @default(BEGINNER)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  messages        ResearchMessage[]
+  reports         ResearchReport[]
+
+  @@index([userId, updatedAt])
+  @@index([ticker])
+}
+
+model ResearchMessage {
+  id        String          @id @default(cuid())
+  sessionId String
+  session   ResearchSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role      String          // "USER" | "ASSISTANT" | "SYSTEM"
+  content   String
+  imageName String?
+  createdAt DateTime        @default(now())
+
+  @@index([sessionId, createdAt])
+}
+
+model ResearchReport {
+  id                         String           @id @default(cuid())
+  sessionId                  String?
+  session                    ResearchSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  userId                     String?
+  user                       User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  companyId                  String?
+  company                    Company?         @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  ticker                     String
+  query                      String
+  headline                   String
+  executiveSummary           String
+  companyOverview            String
+  financialPerformance       String
+  bullishAnalysis            String
+  bearishAnalysis            String
+  fundamentalAnalysis        String
+  riskAssessmentText         String
+  newsAnalysis               String
+  indicatorsJson             Json?
+  missingInformation         Json?
+  researchLimitations        Json?
+  balancedConclusion         String
+  furtherResearchSuggestions Json?
+  forecastJson               Json?
+  debateJson                 Json?
+  finalAnswer                String
+  rejectedClaimsJson         Json?
+  disclaimerText             String
+  isAiGenerated              Boolean          @default(true)
+  providerUsed               String?
+  modelUsed                  String?
+  latencyMs                  Int?
+  createdAt                  DateTime         @default(now())
+
+  agentRuns                  AgentRun[]
+  findings                   AgentFinding[]
+  citations                  Citation[]
+  riskAssessment             RiskAssessment?
+
+  @@index([userId, createdAt])
+  @@index([ticker])
+  @@index([sessionId])
+}
+
+model AgentRun {
+  id             String         @id @default(cuid())
+  reportId       String
+  report         ResearchReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  agentName      String
+  status         AgentRunStatus @default(COMPLETED)
+  inputSummary   String?
+  outputJson     Json?
+  durationMs     Int?
+  tokenUsageJson Json?
+  errorMessage   String?
+  createdAt      DateTime       @default(now())
+
+  findings       AgentFinding[]
+
+  @@index([reportId])
+}
+
+model AgentFinding {
+  id             String         @id @default(cuid())
+  agentRunId     String
+  agentRun       AgentRun       @relation(fields: [agentRunId], references: [id], onDelete: Cascade)
+  reportId       String
+  report         ResearchReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  agentRole      String
+  stance         String
+  claimText      String
+  confidenceNote String?
+  isSupported    Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+
+  @@index([reportId])
+  @@index([agentRunId])
+}
+
+model Citation {
+  id               String         @id @default(cuid())
+  reportId         String
+  report           ResearchReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  filingId         String?
+  filing           CompanyFiling? @relation(fields: [filingId], references: [id], onDelete: SetNull)
+  citationIndex    Int
+  title            String
+  sourceType       String
+  sourceUrl        String?
+  publishedDate    String?
+  excerpt          String
+  verificationNote String?
+  isVerified       Boolean        @default(true)
+  createdAt        DateTime       @default(now())
+
+  @@index([reportId])
+}
+
+model RiskAssessment {
+  id                     String         @id @default(cuid())
+  reportId               String         @unique
+  report                 ResearchReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  companyId              String?
+  company                Company?       @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  overallRiskLevel       RiskLevel      @default(MODERATE)
+  marketRisksJson        Json?
+  companyRisksJson       Json?
+  concentrationRisksJson Json?
+  liquidityNotes         String?
+  dataUncertaintyNotes   String?
+  createdAt              DateTime       @default(now())
+}
+
+// =====================================================================
+// 6. NOTIFICATIONS, AUDIT LOGS & API USAGE TELEMETRY
+// =====================================================================
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String    @default("INFO")
+  title     String
+  message   String
+  linkUrl   String?
+  isRead    Boolean   @default(false)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, isRead, createdAt])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action       String
+  resourceType String
+  resourceId   String?
+  ipAddress    String?
+  userAgent    String?
+  metadataJson Json?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([action])
+}
+
+model APIUsage {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  endpoint   String
+  method     String
+  statusCode Int
+  provider   String?
+  tokensUsed Int?
+  durationMs Int?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([endpoint])
+}
+
+// =====================================================================
+// 7. ATTACHMENTS, OCR EXTRACTIONS & DETAILED NEWS RESEARCH
+// =====================================================================
+
+model UploadedFile {
+  id           String          @id @default(cuid())
+  userId       String?
+  user         User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sessionId    String?
+  kind         String          @default("DOCUMENT") // IMAGE | CAMERA | DOCUMENT
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  storagePath  String
+  sha256       String?
+  createdAt    DateTime        @default(now())
+  extractions  FileExtraction[]
+
+  @@index([userId, createdAt])
+  @@index([sessionId])
+}
+
+model FileExtraction {
+  id             String       @id @default(cuid())
+  fileId         String
+  file           UploadedFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  extractionType String       @default("TEXT") // TEXT | OCR | SPREADSHEET | VISION
+  pageCount      Int?
+  sheetNamesJson Json?
+  tablesJson     Json?
+  extractedText  String
+  ocrUsed        Boolean      @default(false)
+  status         String       @default("COMPLETED")
+  errorMessage   String?
+  createdAt      DateTime     @default(now())
+
+  @@index([fileId])
+}
+
+model NewsResearch {
+  id               String   @id @default(cuid())
+  articleId        String   @unique
+  headline         String
+  publisher        String
+  originalUrl      String
+  publishedAt      DateTime?
+  category         String
+  verificationNote String
+  sectionsJson     Json
+  sourcesJson      Json?
+  isAiGenerated    Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([articleId])
+}

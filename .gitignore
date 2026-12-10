@@ -1,8 +1,27 @@
+# Dependencies
 node_modules/
-build/
+
+# Build & generated outputs
 dist/
+build/
 coverage/
-.DS_Store
-*.log
-.env*
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.*
 !.env.example
+
+# Logs & OS artifacts
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Prisma & local dev artifacts
+prisma/dev.db*
+.equitygrid-dev-auth.json
+server/uploads/
+uploads/
