@@ -198,10 +198,27 @@ describe('Auth, Protected Routes, RBAC & Watchlist API Integration', () => {
     });
     expect(badLogin.status).toBe(401);
 
-    const goodLogin = await agent.post('/api/v1/auth/login').send({
-      email: 'priya@equitygrid.test',
-      password: 'Password123',
-    });
+    const goodLogin = await agent
+      .post('/api/v1/auth/login')
+      .set('Origin', 'https://equity-grid.vercel.app')
+      .set('X-Forwarded-Proto', 'https')
+      .send({
+        email: 'priya@equitygrid.test',
+        password: 'Password123',
+      });
     expect(goodLogin.status).toBe(200);
+    expect(goodLogin.headers['access-control-allow-origin']).toBe('https://equity-grid.vercel.app');
+    expect(goodLogin.headers['access-control-allow-credentials']).toBe('true');
+    expect(goodLogin.headers['set-cookie'].some((c) => c.includes('SameSite=None') && c.includes('Secure'))).toBe(true);
+    expect(goodLogin.body.data.accessToken).toBeTruthy();
+
+    // 9. Bearer fallback works without any cookies (e.g. strict 3rd-party cookie blocking browsers)
+    const bearerMe = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Origin', 'https://equity-grid-preview.vercel.app')
+      .set('Authorization', `Bearer ${goodLogin.body.data.accessToken}`);
+    expect(bearerMe.status).toBe(200);
+    expect(bearerMe.body.data.user.email).toBe('priya@equitygrid.test');
+    expect(bearerMe.headers['access-control-allow-origin']).toBe('https://equity-grid-preview.vercel.app');
   });
 });

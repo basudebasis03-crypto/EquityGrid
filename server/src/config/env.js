@@ -13,6 +13,7 @@ const EnvSchema = z.object({
   SERVER_PORT: z.coerce.number().int().positive().default(4000),
   CLIENT_URL: z.string().default('http://localhost:5173'),
   APP_URL: z.string().default('http://localhost:5173'),
+  CORS_ORIGINS: z.string().optional().default(''),
   DATABASE_URL: z.string().optional().default(''),
   REDIS_URL: z.string().optional().default(''),
   JWT_SECRET: z

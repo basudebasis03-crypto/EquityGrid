@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: starter
     buildCommand: npm install --legacy-peer-deps && npm run prisma:generate
-    startCommand: npm run start
+    startCommand: npm run prisma:deploy && npm run start
     healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_ENV
@@ -41,7 +41,11 @@ services:
       - key: FRED_API_KEY
         sync: false
       - key: CLIENT_URL
-        sync: false
+        value: https://equity-grid.vercel.app
+      - key: APP_URL
+        value: https://equity-grid.vercel.app
+      - key: CORS_ORIGINS
+        value: https://equity-grid.vercel.app
 
   - type: redis
     name: equitygrid-redis

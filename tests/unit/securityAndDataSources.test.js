@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hashPassword, verifyPassword } from '../../server/src/security/password.js';
 import { signAccessToken, verifyAccessToken } from '../../server/src/security/jwt.js';
 import { generateCsrfToken, verifyCsrfToken } from '../../server/src/security/csrf.js';
+import { resolveCookieSecurity } from '../../server/src/security/cookies.js';
 import { detectDuplicates } from '../../server/src/data-sources/openNewsSource.js';
 import { fetchFredSeries } from '../../server/src/data-sources/fredSource.js';
 
@@ -44,5 +45,21 @@ describe('Security & Data-Source Helpers', () => {
     expect(res.available).toBe(false);
     expect(res.observations).toEqual([]);
     if (prev) process.env.FRED_API_KEY = prev;
+  });
+
+  it('sets SameSite=None and Secure=true cookies for HTTPS cross-origin Vercel deployments', () => {
+    const mockHttpsReq = {
+      secure: true,
+      get: (h) => (h.toLowerCase() === 'origin' ? 'https://equity-grid.vercel.app' : 'https'),
+    };
+    const crossSite = resolveCookieSecurity(mockHttpsReq);
+    expect(crossSite).toEqual({ secure: true, sameSite: 'none' });
+
+    const localHttpReq = {
+      secure: false,
+      get: () => '',
+    };
+    const localSite = resolveCookieSecurity(localHttpReq);
+    expect(localSite).toEqual({ secure: false, sameSite: 'lax' });
   });
 });

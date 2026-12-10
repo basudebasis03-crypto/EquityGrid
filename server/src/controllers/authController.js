@@ -3,10 +3,11 @@ import {
   clearAuthCookies,
   CSRF_COOKIE_NAME,
   REFRESH_COOKIE_NAME,
+  resolveCookieSecurity,
   setAuthCookies,
 } from '../security/cookies.js';
 import { generateCsrfToken } from '../security/csrf.js';
-import { env } from '../config/env.js';
+import { signAccessToken } from '../security/jwt.js';
 
 function getReqMeta(req) {
   return {
@@ -19,10 +20,11 @@ export const authController = {
   getCsrf(req, res) {
     const existing = req.cookies?.[CSRF_COOKIE_NAME];
     const token = existing || generateCsrfToken();
+    const { secure, sameSite } = resolveCookieSecurity(req);
     res.cookie(CSRF_COOKIE_NAME, token, {
       httpOnly: false,
-      secure: env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      secure,
+      sameSite,
       path: '/',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
@@ -32,11 +34,14 @@ export const authController = {
   async register(req, res, next) {
     try {
       const result = await authService.register(req.validatedBody, getReqMeta(req));
-      setAuthCookies(res, result);
+      setAuthCookies(res, result, req);
       res.status(201).json({
         success: true,
         data: {
           user: result.user,
+          accessToken: result.accessToken,
+          refreshToken: result.refreshToken,
+          csrfToken: result.csrfToken,
           verificationEmailSent: result.verificationEmailSent,
           emailProvider: result.emailProvider,
         },
@@ -49,10 +54,15 @@ export const authController = {
   async login(req, res, next) {
     try {
       const result = await authService.login(req.validatedBody, getReqMeta(req));
-      setAuthCookies(res, result);
+      setAuthCookies(res, result, req);
       res.json({
         success: true,
-        data: { user: result.user },
+        data: {
+          user: result.user,
+          accessToken: result.accessToken,
+          refreshToken: result.refreshToken,
+          csrfToken: result.csrfToken,
+        },
       });
     } catch (err) {
       next(err);
@@ -63,19 +73,27 @@ export const authController = {
     try {
       const refreshToken = req.cookies?.[REFRESH_COOKIE_NAME] || req.body?.refreshToken;
       const result = await authService.refreshSession(refreshToken, getReqMeta(req));
-      setAuthCookies(res, result);
-      res.json({ success: true, data: { user: result.user } });
+      setAuthCookies(res, result, req);
+      res.json({
+        success: true,
+        data: {
+          user: result.user,
+          accessToken: result.accessToken,
+          refreshToken: result.refreshToken,
+          csrfToken: result.csrfToken,
+        },
+      });
     } catch (err) {
-      clearAuthCookies(res);
+      clearAuthCookies(res, req);
       next(err);
     }
   },
 
   async logout(req, res, next) {
     try {
-      const refreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+      const refreshToken = req.cookies?.[REFRESH_COOKIE_NAME] || req.body?.refreshToken;
       await authService.logout(refreshToken, req.user?.id || null, getReqMeta(req));
-      clearAuthCookies(res);
+      clearAuthCookies(res, req);
       res.json({ success: true, data: { loggedOut: true } });
     } catch (err) {
       next(err);
@@ -95,20 +113,35 @@ export const authController = {
     if (req.user?.id) {
       try {
         const user = await authService.getCurrentUser(req.user.id);
-        return res.json({ success: true, data: { authenticated: true, user } });
+        const accessToken = signAccessToken({
+          sub: user.id,
+          email: user.email,
+          role: user.role,
+          permissions: user.permissions || [],
+        });
+        return res.json({ success: true, data: { authenticated: true, user, accessToken } });
       } catch {
-        // Fall through to refresh cookie check below
+        // Fall through to refresh token check below
       }
     }
 
-    const refreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+    const refreshToken = req.cookies?.[REFRESH_COOKIE_NAME] || req.body?.refreshToken || req.headers['x-refresh-token'];
     if (refreshToken) {
       try {
         const result = await authService.refreshSession(refreshToken, getReqMeta(req));
-        setAuthCookies(res, result);
-        return res.json({ success: true, data: { authenticated: true, user: result.user } });
+        setAuthCookies(res, result, req);
+        return res.json({
+          success: true,
+          data: {
+            authenticated: true,
+            user: result.user,
+            accessToken: result.accessToken,
+            refreshToken: result.refreshToken,
+            csrfToken: result.csrfToken,
+          },
+        });
       } catch {
-        clearAuthCookies(res);
+        clearAuthCookies(res, req);
       }
     }
 

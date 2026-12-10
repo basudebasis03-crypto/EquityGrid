@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useEffect, useState } from 'react';
 import { ensureCsrfCookie } from '../services/apiClient.js';
 import { authApi } from '../services/endpoints.js';
+import { tokenStorage } from '../services/tokenStorage.js';
 
 export const AuthContext = createContext(null);
 
@@ -12,6 +13,9 @@ export function AuthProvider({ children }) {
     try {
       await ensureCsrfCookie();
       const data = await authApi.session();
+      if (data.accessToken || data.refreshToken || data.csrfToken) {
+        tokenStorage.setTokens(data);
+      }
       setUser(data.user || null);
       return data.user || null;
     } catch {
@@ -29,6 +33,9 @@ export function AuthProvider({ children }) {
   const register = async (payload) => {
     await ensureCsrfCookie();
     const data = await authApi.register(payload);
+    if (data.accessToken || data.refreshToken || data.csrfToken) {
+      tokenStorage.setTokens(data);
+    }
     setUser(data.user);
     return data;
   };
@@ -36,6 +43,9 @@ export function AuthProvider({ children }) {
   const login = async (payload) => {
     await ensureCsrfCookie();
     const data = await authApi.login(payload);
+    if (data.accessToken || data.refreshToken || data.csrfToken) {
+      tokenStorage.setTokens(data);
+    }
     setUser(data.user);
     return data;
   };
@@ -44,6 +54,7 @@ export function AuthProvider({ children }) {
     try {
       await authApi.logout();
     } finally {
+      tokenStorage.clearAll();
       setUser(null);
     }
   };

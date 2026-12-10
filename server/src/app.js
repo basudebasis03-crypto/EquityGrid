@@ -34,27 +34,46 @@ export function createApp() {
     })
   );
 
-  const allowedOrigins = new Set(
-    [env.CLIENT_URL, env.APP_URL, 'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:4000']
-      .filter(Boolean)
-      .map((u) => u.replace(/\/+$/, ''))
-  );
+  const configuredOrigins = [
+    env.CLIENT_URL,
+    env.APP_URL,
+    env.CORS_ORIGINS,
+    'https://equity-grid.vercel.app',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:4000',
+    'http://127.0.0.1:4173',
+  ]
+    .filter(Boolean)
+    .flatMap((entry) => String(entry).split(','))
+    .map((u) => u.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
 
-  app.use(
-    cors({
-      origin(origin, callback) {
-        if (!origin) return callback(null, true);
-        const cleanOrigin = origin.replace(/\/+$/, '');
-        if (allowedOrigins.has(cleanOrigin)) {
-          return callback(null, true);
-        }
-        return callback(new Error(`Origin ${origin} not allowed by CORS policy`));
-      },
-      credentials: true,
-      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token'],
-    })
-  );
+  const allowedOrigins = new Set(configuredOrigins);
+  const vercelPreviewPattern = /^https:\/\/equity-grid(?:-[a-z0-9-]+)*\.vercel\.app$/i;
+  const anyVercelPattern = /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.vercel\.app$/i;
+
+  const corsOptions = {
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      const cleanOrigin = origin.trim().replace(/\/+$/, '');
+      if (
+        allowedOrigins.has(cleanOrigin) ||
+        vercelPreviewPattern.test(cleanOrigin) ||
+        anyVercelPattern.test(cleanOrigin)
+      ) {
+        return callback(null, true);
+      }
+      return callback(new Error(`Origin ${origin} not allowed by CORS policy`));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Refresh-Token'],
+    optionsSuccessStatus: 204,
+  };
+
+  app.use(cors(corsOptions));
+  app.options('*', cors(corsOptions));
 
   app.use(cookieParser(env.COOKIE_SECRET));
   app.use(express.json({ limit: '10mb' }));

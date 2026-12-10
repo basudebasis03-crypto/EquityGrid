@@ -17,6 +17,7 @@ export const Login = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
+  const [coldStartNotice, setColdStartNotice] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [googleStatus, setGoogleStatus] = useState(null);
 
@@ -46,12 +47,16 @@ export const Login = () => {
     }
 
     setSubmitting(true);
+    setColdStartNotice(false);
+    const wakeTimer = window.setTimeout(() => setColdStartNotice(true), 3500);
     try {
       await login({ email: email.trim().toLowerCase(), password });
       navigate(fromPath, { replace: true });
     } catch (err) {
       setErrorMsg(err.message || 'Sign in failed.');
     } finally {
+      window.clearTimeout(wakeTimer);
+      setColdStartNotice(false);
       setSubmitting(false);
     }
   };
@@ -158,6 +163,15 @@ export const Login = () => {
               className="text-xs text-[#0F172A] dark:text-[#F1F5F9] bg-monochrome-hatch border border-dashed border-[#0284C7] dark:border-[#38BDF8] rounded-2xl px-3.5 py-2.5"
             >
               {errorMsg}
+            </div>
+          )}
+
+          {coldStartNotice && submitting && (
+            <div
+              role="status"
+              className="text-xs text-[#0284C7] dark:text-[#38BDF8] bg-[#F8FAFC]/80 dark:bg-[#040711]/75 border border-[#0284C7]/40 dark:border-[#38BDF8]/40 rounded-2xl px-3.5 py-2.5"
+            >
+              Waking up the backend server on Render (cold start can take 20–45 seconds)… please wait.
             </div>
           )}
 

@@ -35,6 +35,7 @@ export const Register = () => {
 
   const [errorMsg, setErrorMsg] = useState(null);
   const [statusMsg, setStatusMsg] = useState(null);
+  const [coldStartNotice, setColdStartNotice] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -70,6 +71,8 @@ export const Register = () => {
     }
 
     setSubmitting(true);
+    setColdStartNotice(false);
+    const wakeTimer = window.setTimeout(() => setColdStartNotice(true), 3500);
     try {
       const res = await register({
         fullName: trimmedName,
@@ -86,6 +89,8 @@ export const Register = () => {
     } catch (err) {
       setErrorMsg(err.message || 'Registration failed.');
     } finally {
+      window.clearTimeout(wakeTimer);
+      setColdStartNotice(false);
       setSubmitting(false);
     }
   };
@@ -233,6 +238,12 @@ export const Register = () => {
             {errorMsg && (
               <div role="alert" className="text-xs text-[#0F172A] dark:text-[#F1F5F9] bg-monochrome-hatch border border-dashed border-[#0284C7] dark:border-[#38BDF8] rounded-2xl px-3.5 py-2.5">
                 {errorMsg}
+              </div>
+            )}
+
+            {coldStartNotice && submitting && (
+              <div role="status" className="text-xs text-[#0284C7] dark:text-[#38BDF8] bg-[#F8FAFC]/80 dark:bg-[#040711]/75 border border-[#0284C7]/40 dark:border-[#38BDF8]/40 rounded-2xl px-3.5 py-2.5">
+                Waking up the backend server on Render (cold start can take 20–45 seconds)… please wait.
               </div>
             )}
 

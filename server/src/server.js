@@ -14,7 +14,7 @@ function withTimeout(promise, ms, fallback) {
 
 async function bootstrap() {
   const app = createApp();
-  const port = env.SERVER_PORT || 4000;
+  const port = Number(process.env.SERVER_PORT || process.env.PORT || env.SERVER_PORT || 4000);
 
   app.listen(port, '0.0.0.0', () => {
     logger.info(`EquityGrid API server listening on http://localhost:${port}`, {
